@@ -223,7 +223,8 @@ func (p *DatadogProvider) Configure(ctx context.Context, req provider.ConfigureR
 	}
 
 	// Validate credentials when validate is true or not explicitly set to false.
-	if data.Validate.IsNull() || data.Validate.ValueBool() {
+	// /api/v1/validate only checks an API key, which a delegated token does not carry, so it 403s under federation.
+	if !delegated && (data.Validate.IsNull() || data.Validate.ValueBool()) {
 		// Bound the validation call so an unreachable API fails fast instead of
 		// hanging until Terraform's global operation timeout.
 		valCtx, cancel := context.WithTimeout(ctx, 10*time.Second)

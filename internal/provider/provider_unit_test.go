@@ -146,7 +146,7 @@ func TestConfigureInvalidAPIURLAPIPath(t *testing.T) {
 // fails instead of silently falling back to key authentication.
 func TestConfigureRejectsPartialWorkloadIdentity(t *testing.T) {
 	p := &DatadogProvider{}
-	req := makeProviderConfigureRequestWithFederation(t, "", "9a7a0378-1dca-11ef-9b66-da7ad0900005", "")
+	req := makeProviderConfigureRequestWithFederation(t, "", "00000000-0000-0000-0000-000000000000", "")
 	resp := &fwprovider.ConfigureResponse{}
 	p.Configure(context.Background(), req, resp)
 	if !resp.Diagnostics.HasError() {
@@ -157,7 +157,7 @@ func TestConfigureRejectsPartialWorkloadIdentity(t *testing.T) {
 // TestConfigureRejectsUnsupportedCloudProvider verifies that only aws is accepted today.
 func TestConfigureRejectsUnsupportedCloudProvider(t *testing.T) {
 	p := &DatadogProvider{}
-	req := makeProviderConfigureRequestWithFederation(t, "", "9a7a0378-1dca-11ef-9b66-da7ad0900005", "gcp")
+	req := makeProviderConfigureRequestWithFederation(t, "", "00000000-0000-0000-0000-000000000000", "gcp")
 	resp := &fwprovider.ConfigureResponse{}
 	p.Configure(context.Background(), req, resp)
 	if !resp.Diagnostics.HasError() {
