@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/DataDog/datadog-api-client-go/v2/api/datadog"
+
 	fwprovider "github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -59,29 +61,41 @@ func TestDatadogProviderDataSources(t *testing.T) {
 // makeProviderConfigureRequest constructs a provider.ConfigureRequest with the
 // given api_url value (empty string means null/unset) for Configure() unit tests.
 func makeProviderConfigureRequest(t *testing.T, apiURL string) fwprovider.ConfigureRequest {
+	return makeProviderConfigureRequestWithFederation(t, apiURL, "", "")
+}
+
+// makeProviderConfigureRequestWithFederation is makeProviderConfigureRequest with org_uuid and
+// cloud_provider_type set (empty string means null/unset).
+func makeProviderConfigureRequestWithFederation(t *testing.T, apiURL, orgUUID, cloudProviderType string) fwprovider.ConfigureRequest {
 	t.Helper()
 	p := &DatadogProvider{}
 	schemaResp := &fwprovider.SchemaResponse{}
 	p.Schema(context.Background(), fwprovider.SchemaRequest{}, schemaResp)
 
-	apiURLVal := tftypes.NewValue(tftypes.String, nil) // null
-	if apiURL != "" {
-		apiURLVal = tftypes.NewValue(tftypes.String, apiURL)
+	optional := func(value string) tftypes.Value {
+		if value == "" {
+			return tftypes.NewValue(tftypes.String, nil)
+		}
+		return tftypes.NewValue(tftypes.String, value)
 	}
 	configVal := tftypes.NewValue(
 		tftypes.Object{
 			AttributeTypes: map[string]tftypes.Type{
-				"api_key":  tftypes.String,
-				"app_key":  tftypes.String,
-				"api_url":  tftypes.String,
-				"validate": tftypes.Bool,
+				"api_key":             tftypes.String,
+				"app_key":             tftypes.String,
+				"api_url":             tftypes.String,
+				"validate":            tftypes.Bool,
+				"org_uuid":            tftypes.String,
+				"cloud_provider_type": tftypes.String,
 			},
 		},
 		map[string]tftypes.Value{
-			"api_key":  tftypes.NewValue(tftypes.String, nil),
-			"app_key":  tftypes.NewValue(tftypes.String, nil),
-			"api_url":  apiURLVal,
-			"validate": tftypes.NewValue(tftypes.Bool, nil),
+			"api_key":             tftypes.NewValue(tftypes.String, nil),
+			"app_key":             tftypes.NewValue(tftypes.String, nil),
+			"api_url":             optional(apiURL),
+			"validate":            tftypes.NewValue(tftypes.Bool, nil),
+			"org_uuid":            optional(orgUUID),
+			"cloud_provider_type": optional(cloudProviderType),
 		},
 	)
 	return fwprovider.ConfigureRequest{
@@ -125,5 +139,45 @@ func TestConfigureInvalidAPIURLAPIPath(t *testing.T) {
 	p.Configure(context.Background(), req, resp)
 	if !resp.Diagnostics.HasError() {
 		t.Error("expected error diagnostic for /api/ suffix, got none")
+	}
+}
+
+// TestConfigureRejectsPartialWorkloadIdentity verifies that org_uuid without cloud_provider_type
+// fails instead of silently falling back to key authentication.
+func TestConfigureRejectsPartialWorkloadIdentity(t *testing.T) {
+	p := &DatadogProvider{}
+	req := makeProviderConfigureRequestWithFederation(t, "", "9a7a0378-1dca-11ef-9b66-da7ad0900005", "")
+	resp := &fwprovider.ConfigureResponse{}
+	p.Configure(context.Background(), req, resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("expected an error when org_uuid is set without cloud_provider_type")
+	}
+}
+
+// TestConfigureRejectsUnsupportedCloudProvider verifies that only aws is accepted today.
+func TestConfigureRejectsUnsupportedCloudProvider(t *testing.T) {
+	p := &DatadogProvider{}
+	req := makeProviderConfigureRequestWithFederation(t, "", "9a7a0378-1dca-11ef-9b66-da7ad0900005", "gcp")
+	resp := &fwprovider.ConfigureResponse{}
+	p.Configure(context.Background(), req, resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("expected an error for an unsupported cloud_provider_type")
+	}
+}
+
+// TestAuthenticateCarriesTheRightCredentials verifies that a delegated client asks for a token and
+// a key-based one keeps sending its keys.
+func TestAuthenticateCarriesTheRightCredentials(t *testing.T) {
+	keyed := &DatadogClients{APIKeys: map[string]datadog.APIKey{"apiKeyAuth": {Key: "k"}}}
+	if _, ok := keyed.Authenticate(context.Background()).Value(datadog.ContextAPIKeys).(map[string]datadog.APIKey); !ok {
+		t.Error("expected the API keys on the context when the provider is not delegated")
+	}
+	delegated := &DatadogClients{Delegated: true}
+	ctx := delegated.Authenticate(context.Background())
+	if _, ok := ctx.Value(datadog.ContextDelegatedToken).(*datadog.DelegatedTokenCredentials); !ok {
+		t.Error("expected empty delegated token credentials on the context for the client to fill")
+	}
+	if ctx.Value(datadog.ContextAPIKeys) != nil {
+		t.Error("expected no API keys on a delegated context")
 	}
 }
