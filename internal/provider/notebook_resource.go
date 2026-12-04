@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DataDog/datadog-api-client-go/v2/api/datadog"
 	datadogV1 "github.com/DataDog/datadog-api-client-go/v2/api/datadogV1"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -37,7 +36,7 @@ func NewNotebookResource() resource.Resource {
 // NotebookResource manages Datadog Notebook resources.
 type NotebookResource struct {
 	notebooksAPI *datadogV1.NotebooksApi
-	apiKeys      map[string]datadog.APIKey
+	authenticate func(context.Context) context.Context
 }
 
 // NotebookResourceModel is the Terraform state model for a datadog_notebook resource.
@@ -263,7 +262,7 @@ func (r *NotebookResource) Configure(_ context.Context, req resource.ConfigureRe
 		return
 	}
 	r.notebooksAPI = clients.NotebooksAPI
-	r.apiKeys = clients.APIKeys
+	r.authenticate = clients.Authenticate
 }
 
 // Create creates a new Datadog Notebook.
@@ -317,7 +316,7 @@ func (r *NotebookResource) Create(ctx context.Context, req resource.CreateReques
 	createData := datadogV1.NewNotebookCreateData(*attrs, datadogV1.NOTEBOOKRESOURCETYPE_NOTEBOOKS)
 	body := datadogV1.NewNotebookCreateRequest(*createData)
 
-	apiCtx := context.WithValue(ctx, datadog.ContextAPIKeys, r.apiKeys)
+	apiCtx := r.authenticate(ctx)
 	var notebookResp datadogV1.NotebookResponse
 	httpResp, err := callWithRetry(ctx, func() (*http.Response, error) {
 		var hr *http.Response
@@ -364,7 +363,7 @@ func (r *NotebookResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	apiCtx := context.WithValue(ctx, datadog.ContextAPIKeys, r.apiKeys)
+	apiCtx := r.authenticate(ctx)
 	var notebookResp datadogV1.NotebookResponse
 	httpResp, err := callWithRetry(ctx, func() (*http.Response, error) {
 		var hr *http.Response
@@ -458,7 +457,7 @@ func (r *NotebookResource) Update(ctx context.Context, req resource.UpdateReques
 	updateData := datadogV1.NewNotebookUpdateData(*attrs, datadogV1.NOTEBOOKRESOURCETYPE_NOTEBOOKS)
 	body := datadogV1.NewNotebookUpdateRequest(*updateData)
 
-	apiCtx := context.WithValue(ctx, datadog.ContextAPIKeys, r.apiKeys)
+	apiCtx := r.authenticate(ctx)
 	var notebookResp datadogV1.NotebookResponse
 	httpResp, err := callWithRetry(ctx, func() (*http.Response, error) {
 		var hr *http.Response
@@ -506,7 +505,7 @@ func (r *NotebookResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	apiCtx := context.WithValue(ctx, datadog.ContextAPIKeys, r.apiKeys)
+	apiCtx := r.authenticate(ctx)
 	httpResp, err := callWithRetry(ctx, func() (*http.Response, error) {
 		var hr *http.Response
 		var e error
