@@ -1,5 +1,12 @@
 # Datadog Notebook Terraform Provider
 
+> **This is Backupta's fork** of
+> [nguyenanhducs/terraform-provider-datadoggo](https://github.com/nguyenanhducs/terraform-provider-datadoggo),
+> published so our own stacks can consume it. It is offered as is, with no warranty and no support,
+> under the Mozilla Public License 2.0 terms in [LICENSE](LICENSE). See [NOTICE](NOTICE). Not
+> affiliated with, endorsed by or sponsored by Datadog, Inc.; "Datadog" is a trademark of
+> Datadog, Inc.
+
 The official `DataDog/datadog` Terraform provider exposes most Datadog resources but omits the Notebooks. This provider implements the `datadoggo_notebook` resource so notebooks can be managed as infrastructure-as-code alongside the rest of your Datadog setup.
 
 ## Requirements
