@@ -17,7 +17,7 @@ This provider implements the `datadoggo_notebook` resource so notebooks can be m
 terraform {
   required_providers {
     datadoggo = {
-      source = "nguyenanhducs/datadoggo"
+      source = "backupta-oss/datadoggo"
     }
   }
 }
