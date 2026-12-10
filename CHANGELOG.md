@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.9](https://github.com/Backupta-OSS/terraform-provider-datadoggo/compare/v0.1.8...v0.1.9) (2026-12-10)
+
+
+### Bug Fixes
+
+* point the provider source at backupta-oss/datadoggo ([ec5488b](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/ec5488bed783605112a2215b920e4aa4513308b6))
+* point the provider source at backupta-oss/datadoggo ([2243e6c](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/2243e6cff3f1cb60ca5c78f5483f529cdce318e1))
+
 ## [0.1.8](https://github.com/Backupta-OSS/terraform-provider-datadoggo/compare/v0.1.7...v0.1.8) (2026-12-10)
 
 
