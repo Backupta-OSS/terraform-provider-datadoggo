@@ -100,3 +100,4 @@ terraform import datadoggo_notebook.example <notebook_id>
 | `datadoggo_notebook` | Manages a Datadog Notebook (CRUD + import) |
 
 See [`docs/resources/notebook.md`](docs/resources/notebook.md) for the full schema reference.
+ 
