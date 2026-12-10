@@ -11,8 +11,8 @@ Thank you for your interest in contributing to the Datadog Notebook Terraform pr
 ## Building from source
 
 ```shell
-git clone https://github.com/nguyenanhducs/terraform-provider-datadog-notebook
-cd terraform-provider-datadog-notebook
+git clone https://github.com/Backupta-OSS/terraform-provider-datadoggo
+cd terraform-provider-datadoggo
 make build
 ```
 
@@ -47,7 +47,7 @@ make install
 # ~/.terraformrc
 provider_installation {
   dev_overrides {
-    "nguyenanhducs/datadoggo" = "/path/to/your/go/bin"
+    "backupta-oss/datadoggo" = "/path/to/your/go/bin"
   }
 
   direct {}

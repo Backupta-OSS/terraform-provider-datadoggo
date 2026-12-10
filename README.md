@@ -35,7 +35,7 @@ Once they land there, this fork has no reason to exist.
 terraform {
   required_providers {
     datadoggo = {
-      source  = "nguyenanhducs/datadoggo"
+      source  = "backupta-oss/datadoggo"
       version = "~> 0.1"
     }
   }
