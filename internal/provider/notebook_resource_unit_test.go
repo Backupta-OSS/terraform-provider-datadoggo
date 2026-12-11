@@ -15,7 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 // ---------------------------------------------------------------------------
@@ -192,6 +194,50 @@ func TestNotebookTimeValidatorDescription(t *testing.T) {
 	}
 	if v.MarkdownDescription(context.Background()) == "" {
 		t.Error("expected non-empty MarkdownDescription")
+	}
+}
+
+// timeValidatorConfig builds a config whose template_variables are unknown, as under for_each, with the given time.
+func timeValidatorConfig(t *testing.T, liveSpan, start tftypes.Value) tfsdk.Config {
+	t.Helper()
+	ctx := context.Background()
+	schemaResp := &resource.SchemaResponse{}
+	NewNotebookResource().Schema(ctx, resource.SchemaRequest{}, schemaResp)
+	objType, ok := schemaResp.Schema.Type().TerraformType(ctx).(tftypes.Object)
+	if !ok {
+		t.Fatal("schema type is not an object")
+	}
+	vals := map[string]tftypes.Value{}
+	for name, typ := range objType.AttributeTypes {
+		vals[name] = tftypes.NewValue(typ, nil)
+	}
+	vals["template_variables"] = tftypes.NewValue(objType.AttributeTypes["template_variables"], tftypes.UnknownValue)
+	timeType, ok := objType.AttributeTypes["time"].(tftypes.Object)
+	if !ok {
+		t.Fatal("time is not an object")
+	}
+	vals["time"] = tftypes.NewValue(timeType, map[string]tftypes.Value{
+		"live_span": liveSpan,
+		"start":     start,
+		"end":       tftypes.NewValue(tftypes.String, nil),
+	})
+	return tfsdk.Config{Schema: schemaResp.Schema, Raw: tftypes.NewValue(objType, vals)}
+}
+
+func TestNotebookTimeValidatorUnknownTemplateVariables(t *testing.T) {
+	ctx := context.Background()
+	resp := &resource.ValidateConfigResponse{}
+	cfg := timeValidatorConfig(t, tftypes.NewValue(tftypes.String, "1h"), tftypes.NewValue(tftypes.String, nil))
+	notebookTimeValidator{}.ValidateResource(ctx, resource.ValidateConfigRequest{Config: cfg}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("unknown template_variables must not fail validation: %v", resp.Diagnostics)
+	}
+
+	resp = &resource.ValidateConfigResponse{}
+	cfg = timeValidatorConfig(t, tftypes.NewValue(tftypes.String, "1h"), tftypes.NewValue(tftypes.String, "2026-01-01T00:00:00Z"))
+	notebookTimeValidator{}.ValidateResource(ctx, resource.ValidateConfigRequest{Config: cfg}, resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("live_span with start must still fail validation")
 	}
 }
 

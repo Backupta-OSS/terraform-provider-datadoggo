@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.8](https://github.com/Backupta-OSS/terraform-provider-datadoggo/compare/v0.1.7...v0.1.8) (2026-12-10)
+
+
+### Features
+
+* authenticate with Workload Identity Federation ([9909027](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/9909027cca83695610551a60878b995fa535db57))
+* authenticate with Workload Identity Federation ([e89922a](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/e89922a00d14b0d13b11259b5aee4f26172e5fe4))
+
+
+### Bug Fixes
+
+* skip the API-key validation call under federation ([2600a29](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/2600a293bc3e9f4573e2aab8058bc774cf6069e4))
+
 ## [0.1.7](https://github.com/nguyenanhducs/terraform-provider-datadoggo/compare/v0.1.6...v0.1.7) (2026-06-19)
 
 
