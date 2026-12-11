@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.9](https://github.com/Backupta-OSS/terraform-provider-datadoggo/compare/v0.1.8...v0.1.9) (2026-12-11)
+
+
+### Bug Fixes
+
+* point the provider source at backupta-oss/datadoggo ([ec5488b](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/ec5488bed783605112a2215b920e4aa4513308b6))
+* point the provider source at backupta-oss/datadoggo ([2243e6c](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/2243e6cff3f1cb60ca5c78f5483f529cdce318e1))
+* validate a notebook's time when other attributes are still unknown ([4e7db14](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/4e7db146de8c439495c82dcf5c3d9dbafc972319))
+* validate a notebook's time when other attributes are still unknown ([5748dae](https://github.com/Backupta-OSS/terraform-provider-datadoggo/commit/5748dae7deb87707a6acacc3460b284331229e8f))
+
 ## [0.1.8](https://github.com/Backupta-OSS/terraform-provider-datadoggo/compare/v0.1.7...v0.1.8) (2026-12-10)
 
 
