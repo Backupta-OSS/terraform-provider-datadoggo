@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 )
 
 // Compile-time interface assertions.
@@ -215,12 +216,17 @@ func (v notebookTimeValidator) MarkdownDescription(_ context.Context) string {
 }
 
 func (v notebookTimeValidator) ValidateResource(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var data NotebookResourceModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
-	if resp.Diagnostics.HasError() || data.Time == nil {
+	// only time is read: other attributes can still be unknown here, e.g. under for_each
+	var timeObj types.Object
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("time"), &timeObj)...)
+	if resp.Diagnostics.HasError() || timeObj.IsNull() || timeObj.IsUnknown() {
 		return
 	}
-	t := data.Time
+	var t NotebookTimeModel
+	resp.Diagnostics.Append(timeObj.As(ctx, &t, basetypes.ObjectAsOptions{})...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	hasLive := !t.LiveSpan.IsNull() && !t.LiveSpan.IsUnknown()
 	hasStart := !t.Start.IsNull() && !t.Start.IsUnknown()
 	hasEnd := !t.End.IsNull() && !t.End.IsUnknown()
