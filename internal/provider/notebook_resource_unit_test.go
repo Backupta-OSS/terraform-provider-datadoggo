@@ -197,19 +197,25 @@ func TestNotebookTimeValidatorDescription(t *testing.T) {
 	}
 }
 
-// timeValidatorConfig builds a config whose template_variables are unknown, as under for_each, with the given time
+// timeValidatorConfig builds a config whose template_variables are unknown, as under for_each, with the given time.
 func timeValidatorConfig(t *testing.T, liveSpan, start tftypes.Value) tfsdk.Config {
 	t.Helper()
 	ctx := context.Background()
 	schemaResp := &resource.SchemaResponse{}
 	NewNotebookResource().Schema(ctx, resource.SchemaRequest{}, schemaResp)
-	objType := schemaResp.Schema.Type().TerraformType(ctx).(tftypes.Object)
+	objType, ok := schemaResp.Schema.Type().TerraformType(ctx).(tftypes.Object)
+	if !ok {
+		t.Fatal("schema type is not an object")
+	}
 	vals := map[string]tftypes.Value{}
 	for name, typ := range objType.AttributeTypes {
 		vals[name] = tftypes.NewValue(typ, nil)
 	}
 	vals["template_variables"] = tftypes.NewValue(objType.AttributeTypes["template_variables"], tftypes.UnknownValue)
-	timeType := objType.AttributeTypes["time"].(tftypes.Object)
+	timeType, ok := objType.AttributeTypes["time"].(tftypes.Object)
+	if !ok {
+		t.Fatal("time is not an object")
+	}
 	vals["time"] = tftypes.NewValue(timeType, map[string]tftypes.Value{
 		"live_span": liveSpan,
 		"start":     start,
