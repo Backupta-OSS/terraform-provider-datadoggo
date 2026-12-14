@@ -402,9 +402,6 @@ func (r *NotebookResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Reconcile API response cells with the prior state (which mirrors the user's plan).
-	// The Datadog API may inject separator cells or reorder content, causing cell-count
-	// mismatches. When counts differ, keep the prior state so no spurious diff is shown.
 	// separator cells are already dropped by cellsToJSON, so a count mismatch is a cell added or removed in the UI
 	data.Cells = types.StringValue(preservePassthroughFields(data.Cells.ValueString(), priorCellsJSON))
 
