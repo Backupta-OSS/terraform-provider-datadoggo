@@ -66,6 +66,7 @@ type NotebookTimeModel struct {
 	LiveSpan types.String `tfsdk:"live_span"`
 	Start    types.String `tfsdk:"start"`
 	End      types.String `tfsdk:"end"`
+	Live     types.Bool   `tfsdk:"live"`
 }
 
 // jsonValidator validates that a string attribute is valid JSON.
@@ -191,6 +192,10 @@ func (r *NotebookResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						MarkdownDescription: "Absolute end timestamp (RFC3339). Required when `start` is set.",
 						Optional:            true,
 					},
+					"live": schema.BoolAttribute{
+						MarkdownDescription: "Keep the `start`/`end` window moving with the current time. Only with `start` and `end`.",
+						Optional:            true,
+					},
 				},
 			},
 		},
@@ -243,6 +248,13 @@ func (v notebookTimeValidator) ValidateResource(ctx context.Context, req resourc
 			path.Root("time").AtName("live_span"),
 			"Conflicting time attributes",
 			"time.live_span conflicts with time.end",
+		)
+	}
+	if !t.Live.IsNull() && !t.Live.IsUnknown() && !hasStart {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("time").AtName("live"),
+			"Missing time attributes",
+			"time.live needs time.start and time.end",
 		)
 	}
 	if hasStart != hasEnd {
@@ -393,15 +405,8 @@ func (r *NotebookResource) Read(ctx context.Context, req resource.ReadRequest, r
 	// Reconcile API response cells with the prior state (which mirrors the user's plan).
 	// The Datadog API may inject separator cells or reorder content, causing cell-count
 	// mismatches. When counts differ, keep the prior state so no spurious diff is shown.
-	apiCellsJSON := data.Cells.ValueString()
-	var apiCells, priorCells []map[string]interface{}
-	if json.Unmarshal([]byte(apiCellsJSON), &apiCells) == nil &&
-		json.Unmarshal([]byte(priorCellsJSON), &priorCells) == nil &&
-		len(apiCells) == len(priorCells) {
-		data.Cells = types.StringValue(preservePassthroughFields(apiCellsJSON, priorCellsJSON))
-	} else {
-		data.Cells = types.StringValue(priorCellsJSON)
-	}
+	// separator cells are already dropped by cellsToJSON, so a count mismatch is a cell added or removed in the UI
+	data.Cells = types.StringValue(preservePassthroughFields(data.Cells.ValueString(), priorCellsJSON))
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -629,6 +634,11 @@ var graphSizeSupportedTypes = map[string]bool{
 	"distribution": true,
 	"log_stream":   true,
 	"list_stream":  true,
+	// no SDK struct for these, so they round-trip as raw JSON and keep graph_size
+	"query_table": true,
+	"treemap":     true,
+	"wildcard":    true,
+	"scatterplot": true,
 }
 
 // splitBySupportedTypes lists definition.type values whose SDK attributes struct
@@ -722,6 +732,12 @@ func preservePassthroughFields(stateCellsJSON, planCellsJSON string) string {
 				delete(stateAttrs, "time")
 			}
 		}
+		// cellsToJSON drops the null time the API returns, so a null time in the plan is not a change
+		if val, ok := planAttrs["time"]; ok && val == nil {
+			if _, inState := stateAttrs["time"]; !inState {
+				stateAttrs["time"] = nil
+			}
+		}
 		// The Datadog API normalizes markdown text (adds blank lines between list items,
 		// escapes tildes, etc.) before storing it. Preserve the plan/prior-state text so
 		// the state always matches what the user wrote, preventing perpetual diffs.
@@ -729,8 +745,11 @@ func preservePassthroughFields(stateCellsJSON, planCellsJSON string) string {
 			stateDef, _ := stateAttrs["definition"].(map[string]interface{})
 			planDef, _ := planAttrs["definition"].(map[string]interface{})
 			if stateDef != nil && planDef != nil {
-				if text, ok := planDef["text"]; ok {
-					stateDef["text"] = text
+				// only a text Datadog merely reformatted keeps the plan's, so a UI edit shows as a change
+				if text, ok := planDef["text"].(string); ok {
+					if apiText, _ := stateDef["text"].(string); sameMarkdown(text, apiText) {
+						stateDef["text"] = text
+					}
 				}
 			}
 		}
@@ -740,6 +759,12 @@ func preservePassthroughFields(stateCellsJSON, planCellsJSON string) string {
 		return stateCellsJSON
 	}
 	return string(out)
+}
+
+// sameMarkdown reports whether two markdown texts differ only by the whitespace and tilde escaping Datadog applies.
+func sameMarkdown(a, b string) bool {
+	norm := func(s string) string { return strings.Join(strings.Fields(strings.ReplaceAll(s, `\~`, "~")), " ") }
+	return norm(a) == norm(b)
 }
 
 // cellsFromJSON unmarshals a JSON string into a slice of NotebookCellCreateRequest.
@@ -857,9 +882,11 @@ func buildGlobalTime(t *NotebookTimeModel) (datadogV1.NotebookGlobalTime, error)
 		if err != nil {
 			return datadogV1.NotebookGlobalTime{}, fmt.Errorf("invalid time.end: %w", err)
 		}
-		return datadogV1.NotebookAbsoluteTimeAsNotebookGlobalTime(
-			datadogV1.NewNotebookAbsoluteTime(end, start),
-		), nil
+		absolute := datadogV1.NewNotebookAbsoluteTime(end, start)
+		if !t.Live.IsNull() && !t.Live.IsUnknown() {
+			absolute.SetLive(t.Live.ValueBool())
+		}
+		return datadogV1.NotebookAbsoluteTimeAsNotebookGlobalTime(absolute), nil
 	}
 	// Default to live 1h if time block is present but empty
 	liveSpan := datadogV1.WIDGETLIVESPAN_PAST_ONE_HOUR
@@ -962,17 +989,28 @@ func mapResponseToModel(ctx context.Context, attrs datadogV1.NotebookResponseDat
 
 	// Map time.
 	globalTime := attrs.GetTime()
+	priorLive := types.BoolNull()
+	if data.Time != nil {
+		priorLive = data.Time.Live
+	}
 	if globalTime.NotebookRelativeTime != nil {
 		data.Time = &NotebookTimeModel{
 			LiveSpan: types.StringValue(string(globalTime.NotebookRelativeTime.LiveSpan)),
 			Start:    types.StringNull(),
 			End:      types.StringNull(),
+			Live:     types.BoolNull(),
 		}
-	} else if globalTime.NotebookAbsoluteTime != nil {
+	} else if absolute := globalTime.NotebookAbsoluteTime; absolute != nil {
+		// same rule as is_template: a false from the API keeps a null prior value null
+		live := types.BoolNull()
+		if absolute.Live != nil && (*absolute.Live || !priorLive.IsNull()) {
+			live = types.BoolValue(*absolute.Live)
+		}
 		data.Time = &NotebookTimeModel{
 			LiveSpan: types.StringNull(),
-			Start:    types.StringValue(globalTime.NotebookAbsoluteTime.Start.Format(time.RFC3339)),
-			End:      types.StringValue(globalTime.NotebookAbsoluteTime.End.Format(time.RFC3339)),
+			Start:    types.StringValue(absolute.Start.Format(time.RFC3339)),
+			End:      types.StringValue(absolute.End.Format(time.RFC3339)),
+			Live:     live,
 		}
 	}
 

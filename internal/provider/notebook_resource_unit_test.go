@@ -198,7 +198,7 @@ func TestNotebookTimeValidatorDescription(t *testing.T) {
 }
 
 // timeValidatorConfig builds a config whose template_variables are unknown, as under for_each, with the given time.
-func timeValidatorConfig(t *testing.T, liveSpan, start tftypes.Value) tfsdk.Config {
+func timeValidatorConfig(t *testing.T, liveSpan, start tftypes.Value, live ...tftypes.Value) tfsdk.Config {
 	t.Helper()
 	ctx := context.Background()
 	schemaResp := &resource.SchemaResponse{}
@@ -220,7 +220,14 @@ func timeValidatorConfig(t *testing.T, liveSpan, start tftypes.Value) tfsdk.Conf
 		"live_span": liveSpan,
 		"start":     start,
 		"end":       tftypes.NewValue(tftypes.String, nil),
+		"live":      tftypes.NewValue(tftypes.Bool, nil),
 	})
+	if len(live) > 0 {
+		timeVals := map[string]tftypes.Value{}
+		_ = vals["time"].As(&timeVals)
+		timeVals["live"] = live[0]
+		vals["time"] = tftypes.NewValue(timeType, timeVals)
+	}
 	return tfsdk.Config{Schema: schemaResp.Schema, Raw: tftypes.NewValue(objType, vals)}
 }
 
@@ -1069,7 +1076,7 @@ func TestNormalizeCellsForAPI_movesGraphSizeIntoAttrs(t *testing.T) {
 }
 
 func TestNormalizeCellsForAPI_stripsGraphSizeForUnsupportedTypes(t *testing.T) {
-	for _, defType := range []string{"iframe", "markdown", "manage_status", "treemap"} {
+	for _, defType := range []string{"iframe", "markdown", "manage_status"} {
 		raw := []map[string]interface{}{
 			{
 				"type":       "notebook_cells",
@@ -1799,5 +1806,96 @@ func TestMapResponseToModel_typePreservedWhenAPIReturnsNoType(t *testing.T) {
 
 	if data.Type.ValueString() != "runbook" {
 		t.Errorf("expected type 'runbook' preserved when API returns no type, got %q", data.Type.ValueString())
+	}
+}
+
+func TestNotebookTimeValidatorLiveNeedsStartAndEnd(t *testing.T) {
+	resp := &resource.ValidateConfigResponse{}
+	cfg := timeValidatorConfig(t, tftypes.NewValue(tftypes.String, "1h"), tftypes.NewValue(tftypes.String, nil), tftypes.NewValue(tftypes.Bool, true))
+	notebookTimeValidator{}.ValidateResource(context.Background(), resource.ValidateConfigRequest{Config: cfg}, resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("live without start and end must fail validation")
+	}
+}
+
+func TestBuildGlobalTimeAbsoluteLive(t *testing.T) {
+	gt, err := buildGlobalTime(&NotebookTimeModel{
+		LiveSpan: types.StringNull(),
+		Start:    types.StringValue("2026-07-05T15:58:30Z"),
+		End:      types.StringValue("2026-08-05T15:58:30Z"),
+		Live:     types.BoolValue(true),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gt.NotebookAbsoluteTime == nil || !gt.NotebookAbsoluteTime.GetLive() {
+		t.Fatalf("expected an absolute time sent with live true, got %+v", gt)
+	}
+}
+
+func TestMapResponseToModelAbsoluteTimeLive(t *testing.T) {
+	start, _ := time.Parse(time.RFC3339, "2026-07-05T15:58:30Z")
+	end, _ := time.Parse(time.RFC3339, "2026-08-05T15:58:30Z")
+	absolute := datadogV1.NewNotebookAbsoluteTime(end, start)
+	absolute.SetLive(true)
+	data := &NotebookResourceModel{}
+	mapResponseToModel(context.Background(), datadogV1.NotebookResponseDataAttributes{
+		Name: "Test", Cells: []datadogV1.NotebookCellResponse{}, Time: datadogV1.NotebookAbsoluteTimeAsNotebookGlobalTime(absolute),
+	}, data)
+	if !data.Time.Live.ValueBool() {
+		t.Errorf("expected live true read back, got %v", data.Time.Live)
+	}
+
+	absolute.SetLive(false)
+	data = &NotebookResourceModel{}
+	mapResponseToModel(context.Background(), datadogV1.NotebookResponseDataAttributes{
+		Name: "Test", Cells: []datadogV1.NotebookCellResponse{}, Time: datadogV1.NotebookAbsoluteTimeAsNotebookGlobalTime(absolute),
+	}, data)
+	if !data.Time.Live.IsNull() {
+		t.Errorf("expected live false from the API to stay null when unset, got %v", data.Time.Live)
+	}
+}
+
+func TestPreservePassthroughFields_nullPlanTimeIsNotAChange(t *testing.T) {
+	stateJSON := `[{"attributes":{"definition":{"type":"timeseries"},"graph_size":"m"},"type":"notebook_cells"}]`
+	planJSON := `[{"attributes":{"definition":{"type":"timeseries"},"graph_size":"m","time":null},"type":"notebook_cells"}]`
+	if got := preservePassthroughFields(stateJSON, planJSON); got != `[{"attributes":{"definition":{"type":"timeseries"},"graph_size":"m","time":null},"type":"notebook_cells"}]` {
+		t.Errorf("expected the null plan time kept in state, got %s", got)
+	}
+}
+
+func TestNormalizeCellsForAPI_keepsGraphSizeOnRawJSONTypes(t *testing.T) {
+	for _, typ := range []string{"query_table", "treemap", "wildcard", "scatterplot"} {
+		cells := []map[string]interface{}{{"attributes": map[string]interface{}{
+			"definition": map[string]interface{}{"type": typ}, "graph_size": "xl",
+		}}}
+		normalizeCellsForAPI(cells)
+		attrs, ok := cells[0]["attributes"].(map[string]interface{})
+		if !ok || attrs["graph_size"] != "xl" {
+			t.Errorf("%s: graph_size was stripped before the API call", typ)
+		}
+	}
+}
+
+func TestPreservePassthroughFields_markdownEditedInUIShowsAsChange(t *testing.T) {
+	cells := func(text string) string {
+		b, _ := json.Marshal([]map[string]interface{}{{"type": "notebook_cells", "attributes": map[string]interface{}{
+			"definition": map[string]interface{}{"type": "markdown", "text": text},
+		}}})
+		return string(b)
+	}
+	if got := preservePassthroughFields(cells("## Core release"), cells("## Core release ")); got != cells("## Core release ") {
+		t.Errorf("a trailing space Datadog strips must keep the plan text, got %s", got)
+	}
+	if got := preservePassthroughFields(cells("## Edited in the UI"), cells("## Core release")); got != cells("## Edited in the UI") {
+		t.Errorf("a sentence edited in the UI must reach state, got %s", got)
+	}
+}
+
+func TestPreservePassthroughFields_cellAddedInUIShowsAsChange(t *testing.T) {
+	state := `[{"attributes":{"definition":{"type":"markdown","text":"a"}},"type":"notebook_cells"},{"attributes":{"definition":{"type":"markdown","text":"b"}},"type":"notebook_cells"}]`
+	plan := `[{"attributes":{"definition":{"type":"markdown","text":"a"}},"type":"notebook_cells"}]`
+	if got := preservePassthroughFields(state, plan); got != state {
+		t.Errorf("an added cell must reach state, got %s", got)
 	}
 }
