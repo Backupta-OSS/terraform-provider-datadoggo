@@ -44,12 +44,15 @@ type DatadogClients struct {
 	AuthenticationAPI *datadogV1.AuthenticationApi
 	APIKeys           map[string]datadog.APIKey
 	Delegated         bool
+	Site              string
 }
 
 // Authenticate puts the provider's credentials on a request context.
 func (c *DatadogClients) Authenticate(ctx context.Context) context.Context {
 	// the client mints and caches the token itself, so the empty credentials are what it fills in
 	if c.Delegated {
+		// the SDK builds the token URL from a fresh default configuration, so only the site variable sends it off datadoghq.com
+		ctx = context.WithValue(ctx, datadog.ContextServerVariables, map[string]string{"site": c.Site})
 		return context.WithValue(ctx, datadog.ContextDelegatedToken, &datadog.DelegatedTokenCredentials{})
 	}
 	return context.WithValue(ctx, datadog.ContextAPIKeys, c.APIKeys)
@@ -220,6 +223,7 @@ func (p *DatadogProvider) Configure(ctx context.Context, req provider.ConfigureR
 		AuthenticationAPI: datadogV1.NewAuthenticationApi(apiClient),
 		APIKeys:           apiKeys,
 		Delegated:         delegated,
+		Site:              strings.TrimPrefix(parsedURL.Hostname(), "api."),
 	}
 
 	// Validate credentials when validate is true or not explicitly set to false.

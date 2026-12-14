@@ -181,3 +181,14 @@ func TestAuthenticateCarriesTheRightCredentials(t *testing.T) {
 		t.Error("expected no API keys on a delegated context")
 	}
 }
+
+func TestAuthenticateSendsTheTokenRequestToTheOrgSite(t *testing.T) {
+	delegated := &DatadogClients{Delegated: true, Site: "datadoghq.eu"}
+	got, err := datadog.GetDelegatedTokenUrl(delegated.Authenticate(context.Background()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "https://api.datadoghq.eu/api/v2/delegated-token"; got != want {
+		t.Errorf("token URL = %q, want %q", got, want)
+	}
+}
