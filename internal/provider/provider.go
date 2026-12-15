@@ -251,6 +251,7 @@ func (p *DatadogProvider) Configure(ctx context.Context, req provider.ConfigureR
 func (p *DatadogProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewNotebookResource,
+		NewNotebookDatasetResource,
 	}
 }
 
