@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/nguyenanhducs/terraform-provider-datadoggo/compare/v0.1.7...v0.1.8) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** update Go dependencies ([d079fc4](https://github.com/nguyenanhducs/terraform-provider-datadoggo/commit/d079fc450ab6fb596fc1ae2ea608f9793ae68ae1))
+
 ## [0.1.7](https://github.com/nguyenanhducs/terraform-provider-datadoggo/compare/v0.1.6...v0.1.7) (2026-06-19)
 
 
