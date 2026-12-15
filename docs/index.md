@@ -35,4 +35,6 @@ provider "datadoggo" {
 - `api_key` (String, Sensitive) Datadog API key. Can also be set via `DD_API_KEY` environment variable.
 - `api_url` (String) Datadog API base URL. Can also be set via `DD_HOST` environment variable. Defaults to `https://api.datadoghq.com`.
 - `app_key` (String, Sensitive) Datadog Application key. Can also be set via `DD_APP_KEY` environment variable.
+- `cloud_provider_type` (String) Cloud provider whose identity authenticates the run, currently `aws`. Can also be set via `DD_CLOUD_PROVIDER_TYPE`. Requires `org_uuid`.
+- `org_uuid` (String) UUID of the Datadog organization to authenticate against with Workload Identity Federation, instead of an API key and an application key. Can also be set via `DD_ORG_UUID`. Requires `cloud_provider_type`.
 - `validate` (Boolean) Whether to validate credentials on provider initialization. Defaults to `true`.
