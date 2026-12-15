@@ -41,8 +41,8 @@ func TestDatadogProviderSchema(t *testing.T) {
 func TestDatadogProviderResources(t *testing.T) {
 	p := &DatadogProvider{}
 	resources := p.Resources(context.Background())
-	if len(resources) != 1 {
-		t.Errorf("expected 1 resource, got %d", len(resources))
+	if len(resources) != 2 {
+		t.Errorf("expected 2 resources, got %d", len(resources))
 	}
 }
 
