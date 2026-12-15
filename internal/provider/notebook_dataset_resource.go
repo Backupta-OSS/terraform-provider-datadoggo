@@ -153,6 +153,10 @@ func (r *NotebookDatasetResource) Create(ctx context.Context, req resource.Creat
 		resp.Diagnostics.AddError("Error reading the created notebook dataset", err.Error())
 		return
 	}
+	if created.Data.ID == "" || created.Data.Attributes.DatasetID == "" {
+		resp.Diagnostics.AddError("Error reading the created notebook dataset", fmt.Sprintf("the response has no id or dataset_id: %s", out))
+		return
+	}
 	data.ID = types.StringValue(created.Data.ID)
 	data.DatasetID = types.StringValue(created.Data.Attributes.DatasetID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -251,7 +255,7 @@ func (r *NotebookDatasetResource) find(ctx context.Context, notebookID int64, id
 // call sends an authenticated request through the SDK client, which has no typed method for /api/ui.
 func (r *NotebookDatasetResource) call(ctx context.Context, method, apiPath string, body interface{}) ([]byte, *http.Response, error) {
 	var out []byte
-	httpResp, err := callWithRetry(ctx, func() (*http.Response, error) {
+	send := func() (*http.Response, error) {
 		c := r.clients.NotebooksAPI.Client
 		apiCtx := r.clients.Authenticate(ctx)
 		base, err := c.Cfg.ServerURLWithContext(apiCtx, "")
@@ -285,7 +289,13 @@ func (r *NotebookDatasetResource) call(ctx context.Context, method, apiPath stri
 			return hr, fmt.Errorf("%s %s: %s: %s", method, apiPath, hr.Status, bytes.TrimSpace(out))
 		}
 		return hr, nil
-	})
+	}
+	// a POST the server already stored would be created twice by a retry
+	if method == http.MethodPost {
+		httpResp, err := send()
+		return out, httpResp, err
+	}
+	httpResp, err := callWithRetry(ctx, send)
 	return out, httpResp, err
 }
 
@@ -326,6 +336,10 @@ func datasetRequestBody(data NotebookDatasetResourceModel) (map[string]interface
 
 // keepIfSameJSON keeps the configured string when the API returns the same JSON, so formatting never shows as a diff.
 func keepIfSameJSON(configured string, api json.RawMessage) string {
+	// an absent field is not a change
+	if t := bytes.TrimSpace(api); len(t) == 0 || string(t) == "null" {
+		return configured
+	}
 	var a, b interface{}
 	if json.Unmarshal([]byte(configured), &a) == nil && json.Unmarshal(api, &b) == nil {
 		ja, _ := json.Marshal(a)

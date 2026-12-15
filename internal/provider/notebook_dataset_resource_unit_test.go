@@ -67,6 +67,9 @@ func TestKeepIfSameJSON(t *testing.T) {
 	if got := keepIfSameJSON(`[{"a":1}]`, json.RawMessage(`[{"a":2}]`)); got != `[{"a":2}]` {
 		t.Fatalf("different JSON should take the API's, got %q", got)
 	}
+	if got := keepIfSameJSON(`[{"a":1}]`, nil); got != `[{"a":1}]` {
+		t.Fatalf("an absent field should keep the configured string, got %q", got)
+	}
 }
 
 func TestDatasetCallAndFind(t *testing.T) {
@@ -105,6 +108,19 @@ func TestDatasetCallAndFind(t *testing.T) {
 	}
 	if !json.Valid(out) {
 		t.Fatalf("response is not JSON: %s", out)
+	}
+
+	posts := 0
+	fail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		posts++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer fail.Close()
+	failCfg := datadog.NewConfiguration()
+	failCfg.Servers = datadog.ServerConfigurations{{URL: fail.URL}}
+	once := &NotebookDatasetResource{clients: &DatadogClients{NotebooksAPI: datadogV1.NewNotebooksApi(datadog.NewAPIClient(failCfg))}}
+	if _, _, err := once.call(ctx, http.MethodPost, "/api/ui/notebooks/datasets", body); err == nil || posts != 1 {
+		t.Fatalf("a failed POST must be sent once and fail, got %d sends, err %v", posts, err)
 	}
 
 	found, err := r.find(ctx, 285132, "uuid-1")
