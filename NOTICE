@@ -1,0 +1,16 @@
+Backupta-OSS/terraform-provider-datadoggo
+
+This is a fork of nguyenanhducs/terraform-provider-datadoggo
+(https://github.com/nguyenanhducs/terraform-provider-datadoggo), used under the
+Mozilla Public License 2.0. A copy of that licence is in LICENSE.
+
+Parts of this software derive from the Terraform provider scaffolding and carry
+"Copyright IBM Corp. 2021, 2025" with "SPDX-License-Identifier: MPL-2.0" in
+their file headers. Those notices are kept unchanged.
+
+Modifications by Backupta are released under the same licence. They are offered
+as is, with no warranty and no support, as set out in sections 6 and 7 of the
+MPL 2.0.
+
+Not affiliated with, endorsed by or sponsored by Datadog, Inc. "Datadog" is a
+trademark of Datadog, Inc.

@@ -1,7 +1,7 @@
 terraform {
   required_providers {
     datadoggo = {
-      source = "nguyenanhducs/datadoggo"
+      source = "backupta-oss/datadoggo"
     }
   }
 }
